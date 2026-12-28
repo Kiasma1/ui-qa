@@ -2,10 +2,11 @@
 // The product under test never supplies commands, imports or a store path.
 import {createHash, randomUUID} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-import {createReadStream, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync,
+import {existsSync, lstatSync, mkdirSync, readFileSync,
   renameSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
-import {basename, dirname, isAbsolute, join, resolve} from 'node:path';
+import {basename, dirname, join, resolve} from 'node:path';
+import {artifact,fileHash,local} from './local-evidence.mjs';
 import {parseArgs} from 'node:util';
 import {pathToFileURL} from 'node:url';
 
@@ -25,34 +26,9 @@ const hash=x=>createHash('sha256').update(x).digest('hex');
 const valid=x=>typeof x==='string' && !!x.trim();
 const check=(ok,why)=>{if(!ok)throw Error(why);};
 const readJSON=p=>JSON.parse(readFileSync(p,'utf8').replace(/^\uFEFF/,''));
-function local(file,folder=false){
-  check(isAbsolute(file) && !/^[\\/]{2}/.test(file),'Absolute local path required');
-  const path=resolve(file);
-  const s=lstatSync(path);
-  check(!s.isSymbolicLink() && (folder?s.isDirectory():s.isFile()),'Unexpected file type');
-  const real=realpathSync.native(path);
-  check(process.platform==='win32'?real.toLowerCase()===path.toLowerCase():real===path,'Redirected path refused');
-  return real;
-}
 function ensureDir(dir){
   try{mkdirSync(dir,{mode:0o700})}catch(error){if(error.code!=='EEXIST')throw error}
   return local(dir,true);
-}
-function artifact(dir,relative){
-  check(valid(relative) && !isAbsolute(relative) && !relative.includes(':'),'Use a relative evidence file');
-  const parts=relative.split(/[\\/]/);
-  check(parts.every(x=>x && !/[ .]$/.test(x) && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(x)), 'Unsafe evidence name');
-  let path=dir;
-  for(const part of parts.slice(0,-1))path=local(join(path,part),true);
-  path=local(join(path,parts.at(-1)));
-  const stat=lstatSync(path);
-  check(stat.nlink===1 && stat.size>0,'Require an unlinked, nonempty evidence file');
-  return path;
-}
-async function fileHash(path){
-  const h=createHash('sha256');
-  for await (const part of createReadStream(path)) h.update(part);
-  return h.digest('hex');
 }
 const writeNew=(p,data)=>writeFileSync(p,JSON.stringify(data,null,2)+'\n',{flag:'wx',mode:0o600});
 function summary(dir,value){

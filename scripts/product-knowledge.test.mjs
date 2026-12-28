@@ -25,7 +25,7 @@ const put=(p,d)=>writeFileSync(p,JSON.stringify(d));
 const read=p=>JSON.parse(readFileSync(p,'utf8'));
 const db=join(tmp,'kb'),bg=join(tmp,'.background-qa'),productsHome=join(tmp,'.ui-qa'),cfg=join(bg,'knowledge.json');
 mkdirSync(bg);
-for(const script of ['casebook.mjs','knowledge.mjs','knowledge-backup.mjs','qa-session.mjs','knowledge-cli.mjs'])copyFileSync(join(src,script),join(stub,script));
+for(const script of ['local-evidence.mjs','casebook.mjs','knowledge.mjs','knowledge-backup.mjs','qa-session.mjs','knowledge-cli.mjs'])copyFileSync(join(src,script),join(stub,script));
 for(const name of ['schemas','patterns','candidates','evidence','usage','fixtures','archive','index'])mkdirSync(join(db,name),{recursive:true});
 const schema={schema:1,categories:Array.from({length:16},(_,i)=>'Group '+i),signals:{input:'input',file:'file',web:'web'}};
 const seed={id:'K-SEED',category:'Group 1',tags:['input'],title:'Sample',test:'Type text',expect:'Observe',origin:'product',scope:'Test',
