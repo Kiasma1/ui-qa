@@ -53,6 +53,27 @@ test('selection adds reviewed cases only, no driver or irrelevant network',()=>{
   assert.deepEqual(select(suite,'full').knowledge.items.map(x=>x.id).sort(),['K-FILE','K-KNOWN','K-TEST']);
   assert.equal(recommend(catalog(root),{project:'untouched',features:[],cases:[]},{ids:[],effective:'full'}).items.length,0);
 });
+test('cross-project links require a registered feature, case ID and exact test name together',()=>{
+  const db=catalog(root);
+  const binding={caseId:'NEW',testName:'read text'};
+  db.profiles[digest(project)]={adapt:{[base.id]:{feature:'INPUT',test:base.test,expect:base.expect,binding}}};
+  const features=[...suite.features,{id:'OTHER',title:'Different feature'}];
+  const candidate={id:'NEW',feature:'INPUT',tests:['read text']};
+  function check(c,linked,registered=features) {
+    const plan={ids:['NEW'],effective:'full'};
+    const result=recommend(db,{project,features:registered,cases:[c]},plan,{tags:['input']});
+    const hit=result.items.find(item=>item.id===base.id);
+    assert.equal(hit.status,linked?'linked':'suggested');
+    assert.deepEqual(hit.cases,linked?['NEW']:[]);
+    assert.deepEqual(hit.selected,hit.cases);
+  }
+  check({...candidate,feature:'OTHER'},false);
+  check({...candidate,id:'DIFFERENT'},false);
+  check({...candidate,tests:['read text again']},false);
+  check({...candidate,tests:'read text again'},false);
+  check(candidate,false,[]);
+  check(candidate,true);
+});
 test('write after save, no raw input, repeat-resistant, original exit code',async()=>{
   const {run,code}=await simulate();
   assert.equal(code,1);
