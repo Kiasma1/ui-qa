@@ -260,3 +260,18 @@ test('a retry revalidates the private target and respects local opt-out',()=>{
   }finally{timer.mock.restore();write(settings,config);mode='normal';}
   assert.equal(ingest(root,event).backup.status,'synced');
 });
+test('private snapshot includes a reviewed QA case, rejects changed case content',async()=>{
+  const {caseRecord}=await import('./casebook.mjs');
+  const entry=caseRecord(digest('fake'),{pattern:'K-SAMPLE',title:'Synthetic case',context:'Temporary document',
+    steps:[{act:'Save a copy'},{assert:'Copy exists'}],capture:'Compare the original to the copy'});
+  const filename='evidence/'+entry.id+'.json';
+  store(filename,entry);
+  assert.equal(syncKnowledge(root,'verify').status,'synced');
+  assert.deepEqual(JSON.parse(remote.get(filename)),entry);
+  const sent=mutations;
+  store(filename,{...entry,capture:'changed'});
+  assert.equal(syncKnowledge(root,'verify').status,'pending');
+  assert.equal(mutations,sent);
+  store(filename,entry);
+  assert.equal(syncKnowledge(root,'verify').status,'unchanged');
+});

@@ -1,5 +1,6 @@
 // The caller supplies a validated immutable snapshot. Project paths and commands
 // never choose the destination, executable or files included in a commit.
+import {credentialFields,verifyRecord} from './casebook.mjs';
 import child from 'node:child_process';
 import {homedir} from 'node:os';
 import {createHash, randomUUID} from 'node:crypto';
@@ -11,7 +12,7 @@ const mutation='mutation($input:CreateCommitOnBranchInput!){createCommitOnBranch
 const sha=/^[0-9a-f]{64}$/;
 const commit=/^[0-9a-f]{40}$/;
 const archival=/^archive\/[0-9a-f]{64}\.json$/;
-const allowed=/^(?:schemas\/(?:taxonomy|pattern\.schema|profiles)|patterns\/(?:history|C-[a-f0-9]{24})|candidates\/C-[a-f0-9]{24}|usage\/[a-f0-9]{64}|evidence\/history|fixtures\/scenarios)\.json$/;
+const allowed=/^(?:schemas\/(?:taxonomy|pattern\.schema|profiles)|patterns\/(?:history|C-[a-f0-9]{24})|candidates\/C-[a-f0-9]{24}|usage\/[a-f0-9]{64}|evidence\/(?:history|Q-[a-f0-9]{24})|fixtures\/scenarios)\.json$/;
 const format=data=>JSON.stringify(data,null,2)+'\n';
 const blob=body=>createHash('sha1').update('blob '+Buffer.byteLength(body)+'\0').update(body).digest('hex');
 const requireSafe=(ok,code='unsafe-data')=>{if(!ok)throw Error(code);};
@@ -20,7 +21,6 @@ function fields(record,names){
   const keys=names.split(' ');
   requireSafe(record && !Array.isArray(record) && typeof record==='object' && Object.keys(record).every(k=>keys.includes(k)));
 }
-const credentialFields=['password','cookie','token','secret','authorization','api[_-]?key'];
 const unsafePayload=new RegExp(String.raw`(?:https?:\/\/|[a-z]:[\\/]|\\\\\\\\|\/(?:users|home|tmp)\/|[\w.+-]+@[\w.-]+\.|bearer\s+\S|(?:${credentialFields.join('|')})[" ]*\s*[:=]\s*["a-z0-9]|github_pat_|gh[pours]_[\w-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY)`,'i');
 function validate(name,data){
   requireSafe(allowed.test(name));
@@ -43,6 +43,8 @@ function validate(name,data){
     if(data.evidence)fields(data.evidence,'project ref cases verifiedCases assets level');
   } else if(name==='patterns/history.json'){
     for(const pattern of data)fields(pattern,'id category tags origin priority level title test expect scope sources');
+  } else if(name.startsWith('evidence/Q-')){
+    try {verifyRecord(name.slice('evidence/'.length),data);} catch {throw Error('unsafe-data');}
   } else if(name==='evidence/history.json'){
     for(const entry of Object.values(data))fields(entry,'project ref cases verifiedCases assets level');
   } else if(name==='schemas/profiles.json'){
@@ -157,7 +159,7 @@ export function reconcile(config,snapshot,previous,call=graphql){
   for(const [path,oid] of state.files){
     if(archival.test(path)||!path.includes('/'))continue;
     requireSafe(before.has(path) && files.has(path),'remote-conflict');
-    if(/^(usage|candidates)\/|^patterns\/C-/.test(path))requireSafe(blob(files.get(path))===oid,'remote-conflict');
+    if(/^(usage|candidates)\/|^patterns\/C-|^evidence\/Q-/.test(path))requireSafe(blob(files.get(path))===oid,'remote-conflict');
   }
   const additions=[];
   for(const [path,body] of files)if(state.files.get(path)!==blob(body)){

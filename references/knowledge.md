@@ -90,6 +90,42 @@ node $cli pending
 
 报告检索版本、命中条数、实际采用、跨项目采用、未测建议、新增候选、受阻和未完成原因。实际采用只表明有相应用例的执行证据。用 queue 查看待核实项。已知问题先核对是否同因，再用 review 关联或排除误报。新场景核对真实复现、预期、影响和脱敏后才可升级。核对新旧失败与通过的完整证据再提高等级。执行 `node scripts/knowledge-cli.mjs --help` 查看备份和恢复命令。恢复时指定全新的空路径，核对摘要与清单后再切换。
 
+## 四类知识与用例
+
+协调者在已配置的私有知识库中保存和检索四类知识。项目知识使用项目摘要、适用范围、已审核的适配规则与用例的 `context`。缺陷知识沿用 `patterns` 的 K 编号和 `candidates` 待核队列。测试知识使用有序的自然语言 `steps`。取证知识使用 `capture` 和既有 `evidence` 摘要。项目内继续保存原图、报告、文件与完整复现材料。
+
+执行 `begin` 后查看 `knowledge.savedCases`。按 Q 编号读取已审用例，或按本轮命中的产品类 K 编号生成草案。草案使用匹配到的本项目适配规则，旧场景可能还需准备文件或接口。先确认可在当前环境执行。工程检查和驱动故障继续由原项目验证。仅有网址或 EXE 时，使用产品入口 `begin` 返回的 `caseProject` 作项目目录。同一轮沿用原来的功能标签。
+
+```powershell
+node $cli plan $project --mode full
+node $cli case $project $caseId --mode full | Set-Content -Encoding utf8 ./case.json
+node $cli case $project $caseId --yaml
+```
+
+仅在可信本轮目录创建新文件，确认命令成功后交给运行器。YAML 用于在已审阅的 Midscene Test 项目中复用，专属桌面的默认入口读取单条 JSON。按照 `capture` 核对证据，确认后用 Q 号作检查 id，关联本轮命中的 K 号作 pattern。仅模型预测不登记为已复现。回执提交与用例审阅分开。
+
+下面是一个脱敏示例。已有已审缺陷时将 `pattern` 换成检索命中的 K 编号。无关缺陷保持 null。确认适用范围、观察依据、可复现性和隐私后才设置 `reviewed`。未核实的失败先入候选。
+
+```json
+{
+  "reviewed": true,
+  "title": "取消编辑后保持原值",
+  "context": "使用预置标题为样本甲的临时副本",
+  "pattern": null,
+  "steps": [
+    {"act": "开始编辑，把标题改为样本乙，再取消编辑"},
+    {"assert": "列表标题仍为样本甲"}
+  ],
+  "capture": "保存取消前后的标题画面，在项目内核对原数据"
+}
+```
+
+```powershell
+node $cli save-case $project ./reviewed.json
+```
+
+只接收 act、tap、waitFor 和 assert，最后一步必须是 assert。项目摘要与内容共同生成 Q 号。用例写入已有 `evidence/Q-*.json`，同内容提交只复用原编号，修改后生成新版本。按项目检索，跨项目复用先审阅适配。新用例与场景共用快照、私有备份和恢复流程。收尾前检查 `backup.status` 与 `check` 的 `savedCases`。备份及恢复请用包含 `casebook.mjs` 的本版技能。旧版只识别历史证据文件，可能拒绝新版快照同步。
+
 ## 私有备份
 
 本机专用备份使用 Windows 的 GitHub CLI，其他系统需另行配置。个人技能副本只保存技能文件。知识库和自动备份配置单独保存。恢复技能后，先运行下方的 `sync-status` 核对备份状态。若显示未启用，先核对当前用户的配置和知识库位置，保留原有绑定。

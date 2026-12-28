@@ -68,8 +68,8 @@ class Binding(unittest.TestCase):
 
     def test_public_commands_unbound(self):
         env = {k:v for k,v in os.environ.items() if not k.startswith("QA_")}
-        for command in (["desktop.py", "check", "web"], ["web.py", "http://127.0.0.1/"],
-                        ["windows_mcp_launcher.py"]):
+        for command in (["desktop.py", "check", "web"], ["desktop.py", "binding", "web"],
+                        ["desktop.py", "binding", "windows", "--pid", "1234"]):
             proc = subprocess.run([sys.executable, "-B", *command], cwd=SCRIPTS, env=env,
                                   capture_output=True, text=True, timeout=8)
             self.assertNotEqual(proc.returncode, 0)

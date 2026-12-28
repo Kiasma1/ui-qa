@@ -2,9 +2,9 @@
 
 **让 AI Agent 在自己的虚拟桌面上测试网页和 Windows 软件。**
 
-[Browser Use CLI](references/web.md) 负责网页操作，[Windows-MCP](references/windows.md) 负责桌面交互。Agent 保存后会重开文件，取消操作后会比对原件，并把这些结果写进验收报告。
+用 [Midscene.js](https://www.midscenejs.com/zh/) 执行自然语言用例，用文件、页面数据和重开结果复核。支持 ChatGPT 订阅登录。审核过的步骤可以存入自己的私有知识库，下一次按编号重跑。
 
-[快速开始](#快速开始) · [桌面接入](#桌面接入) · [知识库](#知识库) · [验收报告](#验收报告) · [常见问题](#常见问题)
+[快速开始](#快速开始) · [桌面接入](#桌面接入) · [订阅登录](#用-chatgpt-订阅登录) · [知识库](#知识库) · [验收报告](#验收报告) · [常见问题](#常见问题)
 
 例如，你刚修复了一个编辑器的保存问题。把下面这段发给支持 Agent Skills 的助手。
 
@@ -14,11 +14,18 @@ Agent 会核对重开后的正文、取消前后的文件摘要，并说明哪�
 
 **使用前提**　交互测试需要运行平台为 Agent 分配隔离桌面。UI QA 负责核对分配、驱动界面和检查结果。没有可用桌面时，Agent 继续获准的非交互测试，把界面步骤列为受阻。安装技能不会自动创建虚拟机，也不会授予用户桌面的控制权。
 
+| 你要做什么 | 从哪里开始 |
+|---|---|
+| 先确认技能能运行 | [本地自检](#2-先做一次本地自检)，无需模型或虚拟机 |
+| 用自己的订阅做视觉判断 | [登录和续期](#用-chatgpt-订阅登录)，首次授权由用户完成 |
+| 检查真实应用 | [桌面接入](#桌面接入) → [运行用例](#运行一条用例) → [复核证据](#验收报告) |
+| 了解验证范围 | [Windows 沙箱实测](#验证边界)，区分模型判断和驱动验证 |
+
 ## 快速开始
 
 ### 1. 安装技能
 
-以 Codex 的用户级技能目录为例。在 PowerShell 或 Bash 运行以下命令。已有同名目录时先检查本地修改。
+在技能目录没有同名项目时执行以下命令。已安装的用户请先核对本地改动，再从原仓库更新。新版只使用 Midscene.js 操作界面，无需安装旧驱动。需要回退时可单独检出[上一个公开版本](https://github.com/Kiasma1/ui-qa/tree/d8acf4dd7bcf4346fe90d46c920020073fa2af76)。
 
 ```sh
 git clone https://github.com/Kiasma1/ui-qa.git "$HOME/.agents/skills/ui-qa"
@@ -32,83 +39,123 @@ cd "$HOME/.agents/skills/ui-qa"
 推荐使用 Python 3.12 和 Node.js 24。默认不打开浏览器、不接管桌面，也不需要 GitHub 账号。Linux 上如果解释器名为 `python3`，把示例中的 `python` 换成 `python3`。
 
 ```sh
-python -B -X utf8 -m unittest discover -s tests -v
-node --test scripts/knowledge.test.mjs
+python -B -X utf8 -m unittest discover -s tests -p test_desktop.py -v
+node --test scripts/knowledge.test.mjs scripts/siwc.test.mjs
 ```
 
-第一条检查桌面归属、网页动作和 Windows-MCP 通信，真实浏览器用例默认跳过。第二条在临时用户目录中演练检索、写入、重试和恢复。预期看到 Python 输出 `OK`，Node 输出 `fail 0`。
+第一条检查桌面归属及撤销，第二条用合成数据验证知识库和订阅续期。预期 Python 输出 `OK`，Node 输出 `fail 0`。
 
-<details>
-<summary>用真实浏览器试一次中文输入、点击与结果回读（可选）</summary>
+### 3. 选择目标
 
-安装 [Browser Use CLI](https://docs.browser-use.com/open-source/browser-use-cli) 和 Chromium、Chrome 或 Edge。下方安装命令需要 [uv](https://docs.astral.sh/uv/)。已有工具时先用 `browser-use --version` 确认版本。
-
-```sh
-uv tool install browser-use==1.0.12
-```
-
-先确认 `browser-use` 在 PATH 中。测试会查找 PATH 中的 Chromium、Chrome、Edge 以及 Windows 常见安装位置。非标准路径可在正式网页测试中用 `--browser` 指定。
-
-```sh
-python -B -X utf8 tests/test_web.py --smoke -v
-```
-
-页面只监听本机回环地址。测试创建临时浏览器配置，在无头窗口输入“中文”、点击按钮，并断言结果完全一致。该用例模拟桌面分配，只验证浏览器链路。正式任务仍需通过桌面检查。
-
-</details>
-
-### 3. 按任务选择工具
-
-| 要验收什么 | 运行位置和依赖 | 具体操作 |
-| --- | --- | --- |
-| 网页、表单、浏览器应用 | Agent 的 Linux 或 Windows 桌面，Python 3.12、Browser Use CLI 1.0.12、Chromium 系浏览器 | [网页测试](references/web.md) |
-| Windows 应用、文件对话框、快捷键 | 独立 Windows 10/11 来宾，`uvx` 使用 Python 3.14 启动 Windows-MCP 0.9.1 | [Windows 测试](references/windows.md) |
-| 历史缺陷复测、自动回归 | 协调机上的 Node.js 24 和项目已有测试入口 | [回归与覆盖](references/regression.md) |
-| 多 Agent 独立验收 | 每位验收者有独立上下文、测试副本和证据目录 | [两轮验收](references/independent-qa.md) |
+| 目标 | 入口 |
+|---|---|
+| 网页和浏览器应用 | [Midscene Web](references/web.md) |
+| Windows 应用、文件对话框和快捷键 | [Midscene Computer](references/windows.md) |
+| 项目已有的非交互检查 | [回归与覆盖](references/regression.md) |
+| 独立复核 | [两轮验收](references/independent-qa.md) |
 
 ## 桌面接入
 
 ```mermaid
 flowchart LR
-    C["协调 Agent"] -->|分派测试任务| S["桌面调度系统"]
-    S --> A["Agent A · Browser Use CLI"]
-    S --> B["Agent B · Windows-MCP"]
-    A -->|页面状态、结果回读| R["核对构建和证据"]
-    B -->|窗口状态、文件回读| R
-    R --> H["验收报告"]
-    R --> K[("本地 QA 知识库")]
-    K -->|已复核的历史问题| C
+    K[(私有知识库)] -->|本轮用例| C[协调 Agent]
+    C -->|分配和核对| G[专属来宾]
+    G --> M[Midscene.js]
+    M -->|网页或 Windows| R[本地报告与结果回读]
+    R -->|脱敏复核| C
+    C -->|已审核用例与摘要| K
 ```
 
-**调度系统提供隔离，技能检查归属。** 一台机器上的两个聊天窗口或 Windows 任务视图里的两个桌面，不能证明键鼠和剪贴板已经隔离。若你只想先体验工具，请运行上面的本地自检。
+调度方按[桌面分配协议](references/desktop.md)给每轮分配独立的来宾系统，提供 `QA_DESKTOP_FILE`、`QA_AGENT_ID` 和 `QA_RUN_ID`。Windows 任务视图里的另一个桌面仍可能共享输入。没有专属来宾时，先运行本地自检和项目自带的离线回归。
 
-1. 在分配给 Agent 的虚拟机或容器里部署技能和对应工具。协调者通过可信通道**在来宾内**运行 `python -B scripts/desktop.py identity`，核对来宾主机名、系统和显示号。Linux 正式测试即使用 `--headless` 也需要本地 X 显示。
-2. 调度方可在**协调机**用 `desktop.py record` 生成已有分配的记录。通过可信通道向来宾提供只读分配文件，并传入 `QA_DESKTOP_FILE`、`QA_AGENT_ID`、`QA_RUN_ID`。文件格式、有效期和撤销方式见[桌面分配协议](references/desktop.md)。
-3. 在来宾中执行对应的检查命令。缺少分配、分配过期或会话不符时，保留受阻原因，停止界面操作。
+在 Windows 来宾中由受信启动器运行以下命令。分配、进程或控制权发生变化时，停止本轮操作并重新核对。
 
-**网页示例**　假设测试应用在来宾的 8000 端口运行，操作前先观察页面。
-
-```sh
-python -B scripts/desktop.py check web
-python -B -X utf8 scripts/web.py http://127.0.0.1:8000/ --interactive
+```powershell
+python -B scripts/desktop.py check windows
 ```
 
-若返回的页面包含唯一的 `#query`、`#submit`、`#result`，可以逐行输入以下动作。根据回读决定下一步，最后发送 EOF 退出。
+### 用 ChatGPT 订阅登录
 
-```jsonl
-["type","#query","测试订单"]
-["read","#query"]
-["click","#submit"]
-["expect","#result","测试订单"]
+标准入口在已分配、获准使用模型服务的来宾内运行。使用 Node.js 24、Python 3.12 和 Midscene CLI。以下 PowerShell 示例对应 CLI 1.21.2。已安装同版 CLI 时跳过第一条。技能从 CLI 的包目录加载 Web 和 Computer，浏览器由来宾单独提供。
+
+```powershell
+npm install --global --ignore-scripts @midscene/cli@1.21.2
+$env:QA_MIDSCENE_HOME = Join-Path (npm root --global) '@midscene/cli'
+$env:MIDSCENE_MODEL_AUTH_MODE = 'siwc'
+$env:MIDSCENE_MODEL_NAME = 'gpt-6-sol'
+$env:MIDSCENE_MODEL_FAMILY = 'gpt-6'
 ```
 
-**注意日志隐私**　终端会显示页面路径、部分正文、控件文本和完整的字段回读值。只用合成数据，分享前先检查并脱敏。
+示例模型需在当前账户可用。先检查当前进程和工作目录，避免其他服务的密钥、模型覆盖项或 `.env` 改变请求去向。使用受信的空目录完成以下操作。已授权时直接执行验证。首次登录时由用户亲自完成浏览器授权，期间暂停录屏和输入。
 
-网页驱动使用本轮临时浏览器资料和专属调试地址。主页面同源检查无法限制页面发出的全部请求，需要离线时请在来宾侧限制网络。
+```powershell
+midscene model siwc login 1>$null
+if ($LASTEXITCODE -ne 0) { throw '订阅授权未完成' }
+midscene model verify *> $null
+if ($LASTEXITCODE -ne 0) { throw '模型验证未通过，请检查账户和配置' }
+```
 
-**Windows 示例**　先运行 `python -B scripts/desktop.py check windows`。在来宾内将[启动器](references/windows.md)接入该 Agent 的 MCP 客户端。通过 `ControlStatus` 确认控制权，再用 `Snapshot` 查找窗口和控件。每次操作后重新观察，保存类任务要重开文件验证。用户接管、分配撤销或失联时停止操作。
+登录命令会把访问令牌写入标准输出，保留上面的重定向。授权文件留在来宾自己的用户目录中，禁止从另一台机器复制或提交到仓库。四项模型检查通过后再使用合成样本。测试指令和画面会发送给模型服务，先确认数据范围。这个流程无需启动本地模型。
+
+**订阅和续期**　[官方说明](https://www.midscenejs.com/zh/chatgpt-subscription)给出的访问令牌有效期约为 1 小时。启动器在打开设备前和每个用例步骤前检查授权文件的修改时间。达到 50 分钟时调用官方 CLI 续期，丢弃命令输出，再次核对桌面归属。文件修改时间只是估计值。单个长步骤内发生错误时，先确认上一个动作的实际结果，再决定是否重跑。
+
+**遇到 HTTP 400**　先核对订阅模式、可用模型和配置冲突。只有在怀疑授权失效时才尝试下面的命令。普通 400 也可能来自参数错误。CLI 更新失败时由用户重新授权。登录和验证会受到当前账户权限与套餐限额约束。
+
+```powershell
+midscene model siwc refresh *> $null
+if ($LASTEXITCODE -ne 0) { throw '订阅续期失败' }
+midscene model verify *> $null
+if ($LASTEXITCODE -ne 0) { throw '模型验证未通过，请检查账户和配置' }
+```
+
+订阅模式下请清除混用的 Midscene API 密钥、模型服务地址和客户端覆盖配置。自行管理运行时时，`QA_MIDSCENE_HOME` 可指向受信的 CLI 包根目录，或包含对应 CLI、Web、Computer 和 Puppeteer 依赖的 npm 前缀。只使用 API 密钥的配置会跳过订阅预检。
+
+### 运行一条用例
+
+协调者按[四类知识与用例](references/knowledge.md#四类知识与用例)导出经审核的 `case.json`。只将本次脱敏用例送入来宾。将 `QA_EVIDENCE_DIR` 指向本轮已存在的私有证据目录，保存在仓库外。回到技能根目录，按目标选一条命令。
+
+```powershell
+# Windows 由宿主提供前台目标进程号，开始前核对窗口和构建
+node scripts/midscene.mjs windows case.json --pid $targetProcessId
+
+# 网页先将 QA_CHROMIUM 设为浏览器程序的绝对路径
+node scripts/midscene.mjs web case.json --url http://127.0.0.1:8000/
+```
+
+| 退出码 | 如何判断 |
+|---|---|
+| 0 | 模型观察与用例相符。继续检查实际数据，例如保存后重开原文件。 |
+| 1 | 视觉断言未满足。保留报告，先核对前置状态和失败步骤。 |
+| 2 | 本轮未完成。检查分配、焦点、用例、运行时和授权。不要将环境受阻记为产品缺陷。 |
 
 ## 知识库
+
+可以在自己的私有库中保存四类知识。原始截图、HTML 和完整复现资料留在本轮私有证据目录。
+
+| 类别 | 保存内容 |
+|---|---|
+| 项目知识 | 适用的项目、功能、操作前提和测试数据要求 |
+| 缺陷知识 | 已审核的问题模式、触发条件与正常对照 |
+| 测试知识 | 可复用的自然语言步骤、最终断言和用例编号 |
+| 取证知识 | 截图时机、必要的回读和脱敏证据摘要 |
+
+例如，保存功能的用例可以写成下方的 JSON。运行器只接收用例数据。入库时按[用例审核流程](references/knowledge.md#四类知识与用例)单独确认，再用 Q 编号检索。
+
+```json
+{
+  "title": "保存后保留两段文字",
+  "context": "编辑器中已打开一份有两段合成文字的临时文稿副本，已有保存路径",
+  "pattern": null,
+  "steps": [
+    {"act": "在第二段末尾输入蓝色气球四个字"},
+    {"act": "保存当前文稿，保持编辑器打开"},
+    {"assert": "文稿仍有两段，第二段以蓝色气球结尾"}
+  ],
+  "capture": "记录保存后的正文，回读文件核对第一段未变且第二段仅追加一次"
+}
+```
+
+上面的断言只检查当前画面。协调者还要回读文件，再另起一步重开文稿并复核正文。重开导致进程变化时，先重新绑定前台进程。
 
 知识库可选。**首次安装从空库开始**，仓库只提供工具和合成测试。需要跨轮复用经验时，由协调者在持有知识库的机器上执行以下命令。
 
@@ -165,17 +212,22 @@ Linux 来宾可以运行浏览器。Windows 原生窗口、文件选择器和系
 
 ## 运行测试套件
 
-在仓库根目录运行。Node 测试使用合成记录，Windows-MCP 测试用本地模拟服务检查握手和撤销行为。
-
 ```sh
 node --test "scripts/*.test.mjs"
-python -B -X utf8 -m unittest discover -s tests -v
+python -B -X utf8 -m unittest discover -s tests -p test_desktop.py -v
 ```
 
-若要同时验证真实浏览器，另跑快速开始中的 `--smoke` 命令。测试不会启动 Windows-MCP 真机服务。
+默认套件不调用模型。旧的可选冒烟测试只接受回环地址，使用订阅时保持 `QA_MIDSCENE_SMOKE` 未设置。用 `midscene model verify` 验证订阅连接，再在已分配的来宾内运行一条真实用例。模型连通、离线回归和 Windows 交互分别记录。
 
 ## 验证边界
 
-自动测试覆盖了桌面错配与撤销、网页动作、Windows-MCP 模拟通信、回归选择、知识库回执与中断恢复。真实浏览器自检覆盖无头 Chrome 的输入、点击和结果回读。部署后仍应在目标环境验证调度系统、可见窗口操作、Windows-MCP 的真实接管和断线行为。
+离线测试覆盖项目隔离、用例去重、快照恢复、数据校验、续期异常和接管时停止输入。下面的 Windows 11 沙箱测试使用合成数据，订阅模型为 `gpt-6-sol`，具体模型以账户支持范围为准。
 
-工具来源见 [Browser Use](https://github.com/browser-use/browser-use) · [Windows-MCP](https://github.com/CursorTouch/Windows-MCP)
+| 样本 | 核对内容 | 视觉判断 |
+|---|---|---|
+| 原生编辑器 | 保存两行中文、关闭重开、识别不存在的标记、窄窗口设置搜索 | 4/4 |
+| Electron 工作台 | 深色、浅色、中文搜索词、重开后的主题、排除虚构弹窗 | 5/5 |
+
+本轮对 7 张应用窗口截图做了 7 次正向和 2 次反向判断。另行核对了保存文件、前台窗口进程和退出码。订阅模型参与视觉判断，界面动作由限定步骤执行。
+
+**运行方式有区别。** 上表使用协调机上的 Midscene.js 和专用沙箱适配器，来宾断网，授权留在协调机。仓库提供的标准 Windows 入口使用来宾内的 Midscene Computer。专用适配器、沙箱镜像、应用包、真实截图与个人知识库均不随仓库分发。标准入口的端到端调度、真实输入法候选、文件对话框、人工接管和全自主规划需要在目标环境另验。步骤报告也不能保证完整回溯最近十秒。

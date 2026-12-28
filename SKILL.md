@@ -1,6 +1,6 @@
 ---
 name: ui-qa
-description: "软件 QA、功能测试、缺陷探索、修复复测、回归与交付验收。默认由 Agent 在自己的专属虚拟桌面用 Browser Use CLI 测网页、Windows-MCP 测 Windows 软件，支持多 Agent 并行、独立验收与共享知识库。纯咨询和方案讨论只读。"
+description: "软件 QA、功能测试、缺陷探索、修复复测、回归与交付验收。Agent 在专属虚拟桌面仅用 Midscene.js 操作网页和 Windows 软件，按项目检索、保存和重跑自然语言用例，支持多 Agent 独立验收。纯咨询和方案讨论只读。"
 ---
 
 # UI QA
@@ -17,9 +17,16 @@ description: "软件 QA、功能测试、缺陷探索、修复复测、回归与
 
 | 目标 | 操作方式 |
 |---|---|
-| 网页、浏览器应用 | 在 Agent 的专属桌面按 [Browser Use CLI](references/web.md) 运行 `scripts/web.py`，默认有头。每轮独立 Chromium 配置、调试端点和会话。 |
-| Windows 原生、Electron 外壳、文件对话框、快捷键 | 在专属 Windows 来宾按 [Windows-MCP](references/windows.md) 启动 `scripts/windows_mcp_launcher.py`。先核对控制权和窗口，再逐步操作。Linux 桌面不能替代 Windows 验收。 |
+| 网页、浏览器应用 | 使用 [Midscene Web](references/web.md)，在专属来宾用 `scripts/midscene.mjs web` 启动全新浏览器。 |
+| Windows 原生、Electron 外壳、文件对话框、快捷键 | 使用 [Midscene Computer](references/windows.md)，在独立 Windows 来宾用 `scripts/midscene.mjs windows` 绑定获准的前台进程。 |
 | CLI、库、接口、已有自动回归 | 用可信测试入口、临时数据和结果回读。已接入项目遵循[覆盖与回归](references/regression.md)，根据项目已有适配器执行 auto 或相应回归，交付前独立验收和 release。原有只准离屏的项目继续走限定脚本。 |
+
+## 执行和复用自然语言用例
+
+- 交互只走 Midscene.js。宿主未分配、失焦、模型不可用或输入通道受阻时停止交互，报告具体缺口。项目已有的非交互回归、文件和接口校验继续执行。
+- 协调者按[四类知识与用例](references/knowledge.md#四类知识与用例)查看本轮 `knowledge.items` 和 `knowledge.savedCases`，优先使用适用的已审核 Q 用例。用 `case` 单条导出，核对项目、权限、步骤和取证要求后才交给来宾。只有经授权的测试数据和画面能发给已批准的模型。无需把整库交给模型。
+- 新场景先在本地用脱敏步骤探索，重要且可复用的用例经复核后用 `save-case` 存入原知识库。保留项目上下文、关联缺陷、自然语言操作与断言、取证方法。新失败先按原流程进入候选。复用同一问题时优先关联已有编号。
+- 对照实际画面和预期做结果回读，按用例的 `capture` 收集获准证据。模型输出只计观察，核实后再按原会话提交 `finish` 和 `audit`。
 
 ## 从复现到交付
 

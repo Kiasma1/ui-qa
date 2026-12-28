@@ -54,6 +54,7 @@ function lookup(suite,db,opts){
   const split=x=>x?x.split(',').map(t=>t.trim()).filter(Boolean):[];
   return recommend(db,suite,{effective,changed,impact,ids:[]},{tags:split(opts.tags),exclude:split(opts.exclude),drivers:opts.drivers});
 }
+export const projectDigest=folder=>digest(identity(realpathSync(plain(resolve(folder),true))).project);
 export const projection=(folder,db,opts)=>lookup(discovery(folder),db,opts);
 
 function start(folder,opts,root){
@@ -65,7 +66,7 @@ function start(folder,opts,root){
   const session=randomUUID();
   const outstanding=lifecycle('pending',null,null,{},root).sessions.filter(x=>
     json(key(x.session,'start')).project==='private:'+digest(suite.project));
-  const plan=knowledge.unavailable?knowledge:{...knowledge,items:knowledge.items.map(x=>({
+  const plan=knowledge.unavailable?knowledge:{...knowledge,savedCases:knowledge.savedCases.map(g=>g.id),items:knowledge.items.map(x=>({
     id:x.id,linked:x.cases.length>0,why:{local:x.why.local}
   }))};
   const start={session,project:'private:'+digest(suite.project),build:digest(opts.build),plan};

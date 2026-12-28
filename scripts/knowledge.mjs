@@ -3,6 +3,7 @@ import {createHash, randomUUID} from 'node:crypto';
 import {existsSync, readFileSync, readdirSync, lstatSync, writeFileSync, linkSync, unlinkSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {isAbsolute, join, resolve, basename,relative,sep} from 'node:path';
+import {verifyRecord} from './casebook.mjs';
 import {reconcile,saveState,retryGitHub} from './knowledge-backup.mjs';
 
 export const digest = value => createHash('sha256').update(value).digest('hex');
@@ -157,7 +158,13 @@ export function catalog(root) {
       if(a.binding)assert(label(a.binding.caseId)&&text(a.binding.testName),'Invalid cross-project binding');
     }
   }
-  return {patterns,evidence,tax,profiles,reviews,version:digest(JSON.stringify([patterns,evidence,tax,profiles]))};
+  // Cases have immutable content IDs. They do not invalidate outstanding defect receipts.
+  const guides=files(join(root,'evidence')).filter(f=>basename(f)!=='history.json').map(file=>{
+    const record=verifyRecord(basename(file),json(file));
+    assert(record.pattern===null || patterns.some(p=>p.id===record.pattern),'Unknown case pattern');
+    return record;
+  });
+  return {guides,patterns,evidence,tax,profiles,reviews,version:digest(JSON.stringify([patterns,evidence,tax,profiles]))};
 }
 const fold = s => s.toLowerCase().replace(/[_-]/g,' ');
 function tagsFor(signals,data) {
@@ -218,7 +225,9 @@ export function recommend(db,s,plan,{tags=[],exclude=[],drivers=false}={}) {
   hits.sort((a,b)=>Number(b.mandatory)-Number(a.mandatory)||b.score-a.score||a.id.localeCompare(b.id));
   let left=({quick:3,standard:10,full:Infinity})[plan.effective]??10;
   const items=hits.filter(h=>h.mandatory||h.cases.length||left-- > 0);
-  return {schema:1,version,total:patterns.length,eligible:hits.length,deferred:hits.length-items.length,items};
+  const savedCases=(db.guides??[]).filter(g=>g.project===project && (!g.pattern || items.some(h=>h.id===g.pattern)))
+    .map(({id,title,pattern})=>({id,title,pattern}));
+  return {schema:1,version,savedCases,total:patterns.length,eligible:hits.length,deferred:hits.length-items.length,items};
 }
 const registered=new Map();
 export function registerSuite(s) {
@@ -378,7 +387,7 @@ export function inspectStore(root,db=catalog(root)) {
     return {...c,observations:events.length,receipts:events.map(u=>u.key),
       signals:[...new Set(events.flatMap(u=>u.candidates.filter(x=>x.id===c.id).map(x=>x.signal)))]};
   });
-  return {patterns:db.patterns.length,version:db.version,pending:pending.length,reviewed:db.reviews.size,
+  return {savedCases:db.guides.length,patterns:db.patterns.length,version:db.version,pending:pending.length,reviewed:db.reviews.size,
     dismissed:[...db.reviews.values()].filter(r=>r.action==='dismiss').length,runs:usage.length,stats,queue:pending};
 }
 export function review(root,decision){

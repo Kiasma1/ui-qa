@@ -201,7 +201,7 @@ async function begin(dir,opts,db,bind){
     const {tax}=db.catalog(db.configured());
     taxonomy={categories:tax.categories,tags:Object.keys(tax.signals)};
   }
-  return {...started,exeHash,taxonomy};
+  return {...started,caseProject:folder,exeHash,taxonomy};
 }
 async function main(){
   const {values:v,positionals:[cmd,folder,input,...rest]}=parseArgs({allowPositionals:true,options:{
@@ -231,7 +231,7 @@ async function main(){
     const unavailable={ok:false,retrieval:'unavailable',reason:'missing-knowledge-cli'};
     return cmd==='begin'?summary(dir,unavailable):unavailable;
   }
-  for(const name of ['knowledge-cli.mjs','knowledge.mjs','qa-session.mjs','knowledge-backup.mjs'])local(join(scripts,name));
+  for(const name of ['knowledge-cli.mjs','knowledge.mjs','qa-session.mjs','knowledge-backup.mjs','casebook.mjs'])local(join(scripts,name));
   const db=await import(pathToFileURL(join(scripts,'knowledge.mjs')).href);
   if(cmd==='begin')return begin(dir,v,db,bind);
   const record=db.json(bind);

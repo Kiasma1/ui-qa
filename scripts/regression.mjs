@@ -41,8 +41,9 @@ export async function runSuite(s,{build,entries,tests,drivers,mode='full',change
       results=await drivers[driver](structuredClone(cases),{id,index,build});
       if(!(results instanceof Map)||[...results.keys()].some(key=>!cases.some(c=>c.id===key)))
         throw Error('Unrecognized driver output: '+driver);
-    }catch(e){
-      results=new Map(cases.map(c=>[c.id,block(String(e.message||e).slice(0,500))]));
+    }catch{
+      // Provider exceptions can contain authorization headers or request data.
+      results=new Map(cases.map(c=>[c.id,block('Driver failed or returned invalid observations. Check the private driver diagnostics.')]));
     }
     for(const c of cases)samples.get(c.id).push(results.get(c.id)??block('Driver returned no observation'));
   }

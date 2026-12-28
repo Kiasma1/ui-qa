@@ -100,6 +100,7 @@ test('one broken adapter does not interrupt independent checks',async()=>{
       broken,sample:cases=>new Map(cases.map(c=>[c.id,observed('pass','verified')]))
     }});
     assert.equal(result.rows[0].status,'blocked');
+    assert.doesNotMatch(JSON.stringify(result.rows),/No device/);
     assert.equal(result.summary.counts.pass,5);
     assert.equal(result.complete,false);
   }

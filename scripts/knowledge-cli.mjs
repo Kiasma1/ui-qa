@@ -3,9 +3,10 @@ import {parseArgs} from 'node:util';
 import {existsSync,readFileSync,renameSync,realpathSync,mkdirSync,mkdtempSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
-import {projection,lifecycle} from './qa-session.mjs';
+import {caseRecord,selectCase,toYaml} from './casebook.mjs';
+import {projectDigest,projection,lifecycle} from './qa-session.mjs';
 import {folders,backup,syncKnowledge,catalog,configured,projectKey,digest,ingest,inspectStore,json,plain,review,assert,publish,rootConfig,patternFields} from './knowledge.mjs';
-const help='knowledge-cli.mjs init (optional local store, no arguments) | check | begin <folder> --build <revision> [--tags ime,search] | finish <session> <checks.json or -> | pending | audit <session or run.json> | retry <session> | stats | queue | locate <run.json> | index | search <term> | plan <folder> [--tags ime,search] [--exclude network] [--mode quick|standard|full] [--changed name] [--drivers] | ingest <run.json> | review <decision.json> | verify <project> | backup | sync | sync-status | restore <snapshot.json> <NEW folder> [--root absolute-dir]';
+const help='knowledge-cli.mjs init (optional local store, no arguments) | check | save-case <project> <reviewed.json> | case <project> <Q-id or K-id> [--yaml] | begin <folder> --build <revision> [--tags ime,search] | finish <session> <checks.json or -> | pending | audit <session or run.json> | retry <session> | stats | queue | locate <run.json> | index | search <term> | plan <folder> [--tags ime,search] [--exclude network] [--mode quick|standard|full] [--changed name] [--drivers] | ingest <run.json> | review <decision.json> | verify <project> | backup | sync | sync-status | restore <snapshot.json> <NEW folder> [--root absolute-dir]';
 function index(root,db,q){
   const {DatabaseSync}=createRequire(import.meta.url)('node:sqlite');
   const dir=plain(join(root,'index'),true);
@@ -114,7 +115,7 @@ function initialize(){
 }
 function main(){
   const {positionals:[cmd,arg,dest],values:v}=parseArgs({allowPositionals:true,options:{
-    build:{type:'string'},root:{type:'string'},help:{type:'boolean'},tags:{type:'string'},exclude:{type:'string'},mode:{type:'string'},changed:{type:'string',multiple:true},drivers:{type:'boolean'}
+    yaml:{type:'boolean'},build:{type:'string'},root:{type:'string'},help:{type:'boolean'},tags:{type:'string'},exclude:{type:'string'},mode:{type:'string'},changed:{type:'string',multiple:true},drivers:{type:'boolean'}
   }});
   if(!cmd||v.help)return help;
   if(cmd==='init'){
@@ -139,6 +140,31 @@ function main(){
     return status;
   }
   if(cmd==='plan')return projection(arg,db,v);
+  if(cmd==='case'||cmd==='save-case'){
+    assert(arg&&dest,'Provide the project folder and a case ID or reviewed file');
+    const project=projectDigest(arg);
+    if(cmd==='case'){
+      const c=selectCase(db,project,projection(arg,db,{...v,mode:v.mode??'full'}),dest);
+      return v.yaml?toYaml(c):c;
+    }
+    const {reviewed,...input}=json(dest);
+    assert(reviewed===true,'Review the case and its privacy before saving');
+    const record=caseRecord(project,input);
+    inspectStore(root);
+    if(record.pattern!==null){
+      const plan=projection(arg,db,{...v,mode:'full'});
+      assert(plan.items.some(h=>h.id===record.pattern),'Pattern not retrieved for this project');
+    }
+    const file=join(plain(join(root,'evidence'),true),record.id+'.json');
+    backup(root);
+    const created=publish(file,record);
+    assert(JSON.stringify(json(file))===JSON.stringify(record),'Case conflict');
+    inspectStore(root);
+    const snapshot=backup(root);
+    const result=syncKnowledge(root);
+    if(result.status==='pending')process.exitCode=2;
+    return {id:record.id,created,receipt:snapshot.receipt,backup:result};
+  }
   if(cmd==='verify')return verify(arg,db,root);
   if(cmd==='index')return index(root,db);
   if(cmd==='search'){assert(arg,'Missing query');return index(root,db,arg);}
@@ -167,5 +193,5 @@ function main(){
   if(cmd==='backup')return backup(root);
   throw Error(help);
 }
-try { console.log(JSON.stringify(main(),null,2)); }
-catch(e) {console.error(e.message);process.exitCode=1;}
+try { const result=main(); console.log(typeof result==='string'?result:JSON.stringify(result,null,2)); }
+catch(e) {console.error(e instanceof SyntaxError?'Invalid JSON. Check the input file.':e.message);process.exitCode=1;}
