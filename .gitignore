@@ -1,0 +1,20 @@
+# Local tools, builds and generated files
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+target/
+.env
+.env.*
+.DS_Store
+Thumbs.db
+
+# Test evidence and per-user QA state
+.background-qa/
+.ui-qa/
+runs/
+reports/
+knowledge.json
+knowledge-backup*.json
+*.sqlite*
+*.log

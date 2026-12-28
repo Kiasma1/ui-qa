@@ -1,0 +1,4 @@
+interface:
+  display_name: "UI QA"
+  short_description: "默认在 Agent 专属虚拟桌面测试网页与 Windows 软件，复用共享知识库并核对回归证据"
+  default_prompt: "用 $ui-qa 在 Agent 自己的虚拟桌面验收本轮改动，核对知识库，报告证据和未测项。"
