@@ -175,6 +175,26 @@ node scripts/knowledge-cli.mjs check
 
 执行 `begin` 时传入**被测项目的绝对目录**。如果使用 `begin .`，先切换到被测项目目录，避免把结果记在技能仓库名下。详见[按项目记录](references/knowledge.md)和[只有网址或可执行文件时的记录方式](references/product-knowledge.md)。知识库配置保存在 `~/.background-qa/`，网址和 EXE 的本地测试证据使用 `~/.ui-qa/`。新安装默认关闭远程备份。已有用户如果配置过私有同步，入库时会沿用该配置。
 
+## 可选的界面评审交接
+
+只做功能验收时跳过。需要 [app-ui-review](https://github.com/Kiasma1/app-ui-review) 时，协调者核对本轮构建、重开结果和允许分享的附件。在现有 `checks.json` 中填写本轮身份和脱敏观察。下例只展示字段，实际核对后才设 `reviewed`。
+
+```json
+{
+  "project":"Notes", "build":"v2", "runId":"R2", "reviewed":true,
+  "checks":[{"id":"SAVE","frameId":"s0","title":"保存后重开","status":"pass",
+    "expect":"两段均保留","actual":"重开后读回两段","evidence":"readback.txt"}]
+}
+```
+
+```sh
+node scripts/export-review.mjs /path/to/checks.json
+```
+
+把成功输出的 UTF-8 JSON 保存为同目录的新文件 `handoff.json`，交给评审的 `publish --ui-qa /path/to/handoff.json`。只交接获准的文件，保留相对路径。项目回归可追加同目录的 `run.json`，脚本核对项目、构建、轮次、用例状态与原始尝试。只在有对应画面时填 `frameId`。视觉模型的 observed 或 mismatch 留作观察，未回读填 pending，flaky 转待核并在 detail 中写明原因。
+
+通过和失败都需本轮实际观察和有效的本地附件。脚本在交接时读取附件并记录 SHA-256，若采集时已有摘要，请传入 `sha256` 以核对交接前的变化。评审端再次核对原字节与格式。附件限 16 MiB 以内的静态 PNG、JPEG、WebP、普通文本、日志、Markdown、CSV、JSON 或 JSONL。脱敏后再选用，勿将绝对路径、用户内容或凭据写进可见字段。此命令不启动模型或读写知识库。
+
 ## 验收报告
 
 下面是一份**虚构示例**，用来说明怎样区分产品缺陷和测试环境限制。
